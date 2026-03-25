@@ -43,6 +43,20 @@ field_neutral = [
     phi[6], phi[7], phi[8]
 ]
 
+# Intermediate Higgs fields in the Higgs basis
+Gp = symbols('{{G^+}}')
+Gm = symbols('{{G^-}}')
+G0 = symbols('G_0', real=True)
+H1p = symbols('{{H_1^+}}')
+H1m = symbols('{{H_1^-}}')
+H2p = symbols('{{H_2^+}}')
+H2m = symbols('{{H_2^-}}')
+Htilde = symbols(r'\tilde{H}', real=True)
+Hatilde = symbols(r'\tilde{H_a}', real=True)
+Hbtilde = symbols(r'\tilde{H_b}', real=True)
+A1 = symbols('A_1', real=True)
+A2 = symbols('A_2', real=True)
+
 # define quark and lepton chiral fields
 uL, uR = symbols('u_L, u_R')
 cL, cR = symbols('c_L, c_R')
