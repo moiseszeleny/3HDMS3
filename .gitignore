@@ -30,3 +30,6 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+# lepton_sector pre-computed cache (rebuild with: python -m lepton_sector.build_cache)
+lepton_sector/cache.pkl

@@ -60,7 +60,7 @@ tadpole1 = V_vev.diff(v1)[0]
 tadpole2 = V_vev.diff(v2)[0]
 tadpole_s = V_vev.diff(v3)[0]
 
-# solve tadpoles with the condition v1 = sqrt(3) v2
+# solve tadpoles with the condition v1 = sqrt(3) v2, (what other option could I chose?)
 tadpole1 = tadpole1.subs(v1, sqrt(3)*v2)
 tadpole2 = tadpole2.subs(v1, sqrt(3)*v2)
 tadpole_s = tadpole_s.subs(v1, sqrt(3)*v2)
