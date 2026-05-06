@@ -407,6 +407,118 @@ def compute_lfv_branching_ratios(alpha_val, theta_val, mu4_val, mu5_val, phi_val
     return results
 
 
+def compute_lfv_branching_ratios_real(alpha_val, theta_val, mu3_val,
+                                       mh0_val=125.0, mH1_val=300.0, mH2_val=400.0):
+    """
+    Compute LFV branching ratios using the real-orthogonal lepton rotation.
+
+    CP conservation is enforced throughout: all μᵢ are real, μ₅ = μ₄, φ = 0.
+    μ₄ is not a free parameter — it is fixed by μ₃ via the mass eigenvalue condition:
+
+        μ₄² = −(μ₃ − mμ)(μ₃ − mτ) / 4
+
+    which requires mμ < μ₃ < mτ for μ₄ to be real and positive.
+
+    Compared to compute_lfv_branching_ratios, the free lepton parameter space
+    collapses from (μ₄, μ₅, φ) to a single real parameter μ₃.  Consequently:
+      - LFV Yukawa entries Y_ij^eff are real  →  |Y_ij|² = Y_ij²
+      - CP asymmetry vanishes  →  |Y_ij|² = |Y_ji|²  for all i, j
+      - The decay width simplifies to  Γ ∝ 2 Y_ij²
+
+    Parameters
+    ----------
+    alpha_val : float  Neutral Higgs mixing angle α (radians).
+    theta_val : float  VEV ratio angle θ (radians); v₂ = v·sin(θ)/2, vₛ = v·cos(θ).
+    mu3_val   : float  μ₃ lepton parameter (GeV); must satisfy mμ < μ₃ < mτ.
+    mh0_val   : float  m_{h₀} (GeV), default 125.
+    mH1_val   : float  m_{H₁} (GeV), default 300.
+    mH2_val   : float  m_{H₂} (GeV), default 400.
+
+    Returns
+    -------
+    dict  with keys "h_0/mu_tau", "h_0/e_tau", "h_0/e_mu" (branching ratios),
+                    "H_1/mu_tau_width_GeV", etc. (partial widths in GeV).
+    """
+    import numpy as np
+    from lepton_sector_real.lepton_yukawa_rotation_real import (
+        Y1W_m_real, Y2W_m_real, YSW_m_real,
+    )
+    from lepton_sector.lepton_symbols import mul, me, mmu, mtau, v2_s, vs_s
+
+    # Lepton masses (GeV, PDG)
+    me_val   = 0.511e-3
+    mmu_val  = 105.66e-3
+    mtau_val = 1776.93e-3
+
+    # VEVs (S₃-symmetric minimum: v₁ = √3·v₂)
+    v_EW   = 174.0                              # GeV
+    v2_num = v_EW * np.sin(theta_val) / 2
+    vs_num = v_EW * np.cos(theta_val)
+
+    # μ₄ from the mass eigenvalue condition (positive branch)
+    mu4_val = np.sqrt(-(mu3_val - mmu_val) * (mu3_val - mtau_val)) / 2
+
+    # --- Build Ql_real numerically (R(π/3) · R₂ₓ₂(θ)) ---
+    co2th_n = 4 * mu4_val
+    ca2th_n = 2 * mu3_val - mmu_val - mtau_val
+    h2th_n  = np.sqrt(co2th_n**2 + ca2th_n**2)
+    coth_n  = h2th_n - ca2th_n
+    hth_n   = np.sqrt(coth_n**2 + co2th_n**2)
+    sinth_v = coth_n / hth_n
+    costh_v = co2th_n / hth_n
+
+    R_pi3_n = np.array([[0.5,           np.sqrt(3)/2, 0],
+                        [-np.sqrt(3)/2, 0.5,          0],
+                        [0,             0,             1]])
+    R2x2_n  = np.array([[1, 0,        0       ],
+                        [0, costh_v,  sinth_v ],
+                        [0, -sinth_v, costh_v ]])
+    Ql_n = R_pi3_n @ R2x2_n
+
+    # --- Build Yukawa matrices numerically ---
+    phys_subs = {
+        me: me_val, mmu: mmu_val, mtau: mtau_val,
+        mul[3]: mu3_val, mul[4]: mu4_val,
+        v2_s: v2_num, vs_s: vs_num,
+    }
+    Y1_n = np.array(Y1W_m_real.subs(phys_subs).evalf().tolist(), dtype=float)
+    Y2_n = np.array(Y2W_m_real.subs(phys_subs).evalf().tolist(), dtype=float)
+    YS_n = np.array(YSW_m_real.subs(phys_subs).evalf().tolist(), dtype=float)
+
+    # --- Rotate to lepton mass basis (Ql† = Ql.T since Ql is real orthogonal) ---
+    QY1_n = Ql_n.T @ Y1_n @ Ql_n
+    QY2_n = Ql_n.T @ Y2_n @ Ql_n
+    QYS_n = Ql_n.T @ YS_n @ Ql_n
+
+    # --- Higgs rotation matrix (same R_alpha definition as in this module) ---
+    sq3 = np.sqrt(3)
+    sa, ca = np.sin(alpha_val), np.cos(alpha_val)
+    R_alp = np.array([
+        [ sq3*sa/2, -0.5,      -sq3*ca/2],
+        [ sa/2,      sq3/2,    -ca/2    ],
+        [ ca,        0,         sa      ],
+    ])
+
+    # --- Effective Yukawa for each physical Higgs:  Y_eff^(k) = Σ_a R[a,k] QY_a ---
+    Y_h0 = R_alp[0, 1]*QY1_n + R_alp[1, 1]*QY2_n + R_alp[2, 1]*QYS_n  # k=1
+    Y_H1 = R_alp[0, 0]*QY1_n + R_alp[1, 0]*QY2_n + R_alp[2, 0]*QYS_n  # k=0
+    Y_H2 = R_alp[0, 2]*QY1_n + R_alp[1, 2]*QY2_n + R_alp[2, 2]*QYS_n  # k=2
+
+    # --- LFV decay widths: Γ(h→lᵢlⱼ) = m_h/(8π) · (Y_ij² + Y_ji²) ---
+    results = {}
+    for label, Y_n, m_h in [("h_0", Y_h0, mh0_val),
+                              ("H_1", Y_H1, mH1_val),
+                              ("H_2", Y_H2, mH2_val)]:
+        for i, j, pair in [(1, 2, "mu_tau"), (0, 2, "e_tau"), (0, 1, "e_mu")]:
+            width = m_h / (8 * np.pi) * (Y_n[i, j]**2 + Y_n[j, i]**2)
+            if label == "h_0":
+                results[f"h_0/{pair}"] = width / _GAMMA_SM_TOTAL_GEV
+            else:
+                results[f"{label}/{pair}_width_GeV"] = width
+
+    return results
+
+
 # ── Print experimental limits for reference ──────────────────────────────────
 print("Experimental LFV upper limits (95% CL, CMS Run 2):")
 for (h, li, lj), lim in _EXP_LIMITS.items():
@@ -444,19 +556,32 @@ Symbolic objects available after import / run:
   Gamma_H1_*      : same for H_1
   Gamma_H2_*      : same for H_2
 
-Numerical function:
-  compute_lfv_branching_ratios(alpha_val, theta_val, mu4_val, mu5_val, ...)
-    -> dict of BR(h_0 -> l_i l_j) and partial widths for H_1, H_2
+Numerical functions:
+  compute_lfv_branching_ratios(alpha_val, theta_val, mu4_val, mu5_val, phi_val=0, ...)
+    -> General (complex μᵢ) case. Free parameters: (alpha, theta, mu4, mu5, phi).
+    -> dict of BR(h_0 -> l_i l_j) and partial widths for H_1, H_2.
 
-Free model parameters controlling LFV rates:
+  compute_lfv_branching_ratios_real(alpha_val, theta_val, mu3_val, ...)
+    -> CP-conserving (real μᵢ) case. Free parameters: (alpha, theta, mu3).
+    -> μ₄ fixed by μ₄² = −(μ₃−mμ)(μ₃−mτ)/4;  μ₅=μ₄;  φ=0.
+    -> All LFV entries Y_ij^eff are real;  CP asymmetry vanishes.
+    -> dict with same keys as the general function.
+
+Free model parameters (general case):
   alpha            Neutral Higgs mixing angle  (from tan(2 alpha) formula)
   theta            VEV ratio angle  (v_2 / v_S = sin(theta)/2 / cos(theta))
   |mu_4^l|         Lepton-sector Yukawa coupling (off-diagonal, doublet)
   |mu_5^l|         Lepton-sector Yukawa coupling (off-diagonal, doublet)
   phi              Relative CP phase between mu_4^l and mu_5^l
 
+Free model parameters (real case, this branch):
+  alpha            Same as above
+  theta            Same as above
+  mu_3             Only lepton free parameter; must satisfy mμ < μ₃ < mτ
+
 Next steps:
   - Parameter scan over (alpha, theta, mu_4, mu_5, phi) to find regions
     consistent with BR(h_0 -> mu tau) < 1.5e-3 and BR(h_0 -> e tau) < 2.2e-3.
+  - Compare real vs complex scans via compute_lfv_branching_ratios_real.
   - Include soft S_3-breaking effects (see higgs_eigenstates_soft_breaking.ipynb).
 """)
